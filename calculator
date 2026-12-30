@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tactile Precision Calculator</title>
+  <!-- Load Tailwind CSS for responsive layout and utility styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter & JetBrains Mono fonts for crisp UI and tabular digital numbers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Custom typography and tactile button micro-interactions */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top left, #1e293b, #0f172a 60%, #020617);
+      min-height: 100vh;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-mono-calc {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Tactile 3D-inspired keycap feel */
+    .calc-btn {
+      position: relative;
+      transition: transform 0.08s cubic-bezier(0.2, 0.8, 0.2, 1),
+                  box-shadow 0.08s ease,
+                  background-color 0.15s ease,
+                  border-color 0.15s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 6px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Active press state triggered via pointer OR keyboard */
+    .calc-btn:active:not(:disabled),
+    .calc-btn.is-pressed:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Highlight ring for the currently active operator waiting for second operand */
+    .calc-btn.operator-active {
+      background-color: #f59e0b !important;
+      color: #0f172a !important;
+      border-color: #fde68a !important;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.55), 0 3px 0 #b45309;
+    }
+
+    /* Disabled decimal button styling */
+    .calc-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: translateY(2px);
+    }
+
+    /* Subtle LCD screen inner shadow & scanline texture */
+    .lcd-screen {
+      background: linear-gradient(180deg, #0b131e 0%, #111c2b 100%);
+      box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4 sm:p-6 text-slate-100">
+
+  <!-- Main Calculator Chassis -->
+  <main class="w-full max-w-sm sm:max-w-md bg-slate-800/90 backdrop-blur-xl border border-slate-700/80 rounded-3xl p-5 sm:p-6 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.75)]">
+    
+    <!-- Top Branding & Solar Accent Bar -->
+    <header class="flex items-center justify-between mb-4 px-1">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.7)]"></span>
+        <h1 class="text-xs font-semibold tracking-widest uppercase text-slate-400">OdinCalc <span class="text-slate-500">FX-99</span></h1>
+      </div>
+      <!-- Decorative Solar Panel Strip -->
+      <div class="flex items-center gap-0.5 bg-slate-950/80 border border-slate-700/70 rounded-md px-2 py-1" title="Dual Power Solar Assist">
+        <span class="w-3 h-2.5 bg-amber-950/90 border-r border-slate-800"></span>
+        <span class="w-3 h-2.5 bg-amber-950/90 border-r border-slate-800"></span>
+        <span class="w-3 h-2.5 bg-amber-950/90 border-r border-slate-800"></span>
+        <span class="w-3 h-2.5 bg-amber-950/90"></span>
+      </div>
+    </header>
+
+    <!-- High-Contrast Digital Display -->
+    <section class="lcd-screen rounded-2xl border border-slate-700/90 p-4 sm:p-5 mb-5 flex flex-col justify-between min-h-[118px] sm:min-h-[130px] overflow-hidden" aria-live="polite">
+      <!-- Secondary Expression Preview Line (shows active firstOperand & operator) -->
+      <div id="expression-display" class="font-mono-calc text-right text-xs sm:text-sm text-slate-400 min-h-[1.25rem] tracking-wide truncate">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Primary Main Display (shows current operand, evaluated result, or snarky error) -->
+      <div id="main-display" class="font-mono-calc text-right text-3xl sm:text-4xl font-semibold text-emerald-400 tracking-tight break-all leading-tight mt-2 transition-colors duration-150">
+        0
+      </div>
+    </section>
+
+    <!-- Keypad Grid (4 columns x 5 rows) -->
+    <section class="grid grid-cols-4 gap-2.5 sm:gap-3" role="group" aria-label="Calculator Keypad">
+      
+      <!-- Row 1: Clear (2 cols), Backspace, Divide -->
+      <button type="button" data-action="clear" data-key="Escape"
+        class="calc-btn col-span-2 py-3.5 sm:py-4 rounded-2xl bg-rose-600/90 hover:bg-rose-500 text-white font-semibold text-base sm:text-lg border border-rose-400/30 tracking-wide">
+        AC
+      </button>
+
+      <button type="button" data-action="backspace" data-key="Backspace" aria-label="Backspace"
+        class="calc-btn py-3.5 sm:py-4 rounded-2xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold text-lg sm:text-xl border border-slate-600/60 flex items-center justify-center">
+        <!-- Backspace Icon SVG -->
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
+        </svg>
+      </button>
+
+      <button type="button" data-operator="/" data-symbol="÷" data-key="/"
+        class="calc-btn py-3.5 sm:py-4 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 font-bold text-xl sm:text-2xl border border-amber-500/30">
+        ÷
+      </button>
+
+      <!-- Row 2: 7, 8, 9, Multiply -->
+      <button type="button" data-digit="7" data-key="7"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        7
+      </button>
+      <button type="button" data-digit="8" data-key="8"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        8
+      </button>
+      <button type="button" data-digit="9" data-key="9"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        9
+      </button>
+      <button type="button" data-operator="*" data-symbol="×" data-key="*"
+        class="calc-btn py-3.5 sm:py-4 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 font-bold text-xl sm:text-2xl border border-amber-500/30">
+        ×
+      </button>
+
+      <!-- Row 3: 4, 5, 6, Subtract -->
+      <button type="button" data-digit="4" data-key="4"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        4
+      </button>
+      <button type="button" data-digit="5" data-key="5"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        5
+      </button>
+      <button type="button" data-digit="6" data-key="6"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        6
+      </button>
+      <button type="button" data-operator="-" data-symbol="−" data-key="-"
+        class="calc-btn py-3.5 sm:py-4 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 font-bold text-xl sm:text-2xl border border-amber-500/30">
+        −
+      </button>
+
+      <!-- Row 4: 1, 2, 3, Add -->
+      <button type="button" data-digit="1" data-key="1"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        1
+      </button>
+      <button type="button" data-digit="2" data-key="2"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        2
+      </button>
+      <button type="button" data-digit="3" data-key="3"
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        3
+      </button>
+      <button type="button" data-operator="+" data-symbol="+" data-key="+"
+        class="calc-btn py-3.5 sm:py-4 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 font-bold text-xl sm:text-2xl border border-amber-500/30">
+        +
+      </button>
+
+      <!-- Row 5: 0 (2 cols), Decimal (.), Equals (=) -->
+      <button type="button" data-digit="0" data-key="0"
+        class="calc-btn font-mono-calc col-span-2 py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-semibold text-xl sm:text-2xl border border-slate-600/50">
+        0
+      </button>
+      <button type="button" id="decimal-btn" data-action="decimal" data-key="."
+        class="calc-btn font-mono-calc py-3.5 sm:py-4 rounded-2xl bg-slate-700/80 hover:bg-slate-600/90 text-slate-100 font-bold text-xl sm:text-2xl border border-slate-600/50">
+        .
+      </button>
+      <button type="button" data-action="equals" data-key="="
+        class="calc-btn py-3.5 sm:py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xl sm:text-2xl border border-emerald-300/40">
+        =
+      </button>
+
+    </section>
+
+    <!-- Subtle Keyboard Shortcut Legend -->
+    <footer class="mt-5 pt-3 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+      <span>Keyboard ready: <kbd class="px-1.5 py-0.5 bg-slate-900 rounded border border-slate-700 text-slate-300">0-9</kbd> <kbd class="px-1.5 py-0.5 bg-slate-900 rounded border border-slate-700 text-slate-300">+ - * /</kbd></span>
+      <span><kbd class="px-1.5 py-0.5 bg-slate-900 rounded border border-slate-700 text-slate-300">Enter</kbd> = · <kbd class="px-1.5 py-0.5 bg-slate-900 rounded border border-slate-700 text-slate-300">Esc</kbd> AC</span>
+    </footer>
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. CORE MATH FUNCTIONS (Available globally for browser console testing)
+     * =========================================================================
+     */
+
+    /**
+     * Adds two numbers.
+     * @param {number} a - First operand
+     * @param {number} b - Second operand
+     * @returns {number} Sum of a and b
+     */
+    function add(a, b) {
+      return a + b;
+    }
+
+    /**
+     * Subtracts the second number from the first.
+     * @param {number} a - First operand
+     * @param {number} b - Second operand
+     * @returns {number} Difference (a - b)
+     */
+    function subtract(a, b) {
+      return a - b;
+    }
+
+    /**
+     * Multiplies two numbers.
+     * @param {number} a - First operand
+     * @param {number} b - Second operand
+     * @returns {number} Product of a and b
+     */
+    function multiply(a, b) {
+      return a * b;
+    }
+
+    /**
+     * Divides the first number by the second.
+     * Returns null when dividing by zero so the caller can trigger a snarky message.
+     * @param {number} a - Dividend
+     * @param {number} b - Divisor
+     * @returns {number|null} Quotient (a / b) or null if b === 0
+     */
+    function divide(a, b) {
+      if (b === 0) {
+        return null;
+      }
+      return a / b;
+    }
+
+    /**
+     * Dispatches an arithmetic operation to the corresponding math function.
+     * @param {string} operator - One of '+', '-', '*', '/'
+     * @param {number|string} a - First operand
+     * @param {number|string} b - Second operand
+     * @returns {number|null} Computed result or null on division by zero
+     */
+    function operate(operator, a, b) {
+      const numA = Number(a);
+      const numB = Number(b);
+
+      switch (operator) {
+        case '+':
+          return add(numA, numB);
+        case '-':
+          return subtract(numA, numB);
+        case '*':
+          return multiply(numA, numB);
+        case '/':
+          return divide(numA, numB);
+        default:
+          return null;
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 2. CALCULATOR STATE & CONSTANTS
+     * =========================================================================
+     */
+
+    // Primary operation state variables required by specification
+    let firstOperand = null;       // Stores the first number (string/number)
+    let currentOperator = null;    // Stores active operator: '+', '-', '*', '/'
+    let secondOperand = null;      // Stores the second number when entered
+
+    // Control flags to prevent edge-case bugs
+    let displayValue = '0';        // Current string shown on the main display
+    let waitingForSecondOperand = false; // True right after an operator is pressed
+    let justEvaluated = false;     // True right after '=' produces a result
+    let isErrorState = false;      // True when a divide-by-zero snarky message is active
+
+    // Snarky responses for division by zero
+    const SNARKY_ZERO_MESSAGES = [
+      "Nice try, math rebel.",
+      "Divide by zero? Bold move.",
+      "Infinity called. It said no.",
+      "Universe almost imploded.",
+      "Zero says: you shall not pass!"
+    ];
+
+    // Map internal operator keys to clean display symbols
+    const OPERATOR_SYMBOLS = {
+      '+': '+',
+      '-': '−',
+      '*': '×',
+      '/': '÷'
+    };
+
+    // DOM Element References
+    const mainDisplayEl = document.getElementById('main-display');
+    const expressionDisplayEl = document.getElementById('expression-display');
+    const decimalBtnEl = document.getElementById('decimal-btn');
+    const operatorButtons = document.querySelectorAll('[data-operator]');
+
+    /**
+     * =========================================================================
+     * 3. FORMATTING & DISPLAY SYNCHRONIZATION
+     * =========================================================================
+     */
+
+    /**
+     * Rounds floating-point numbers cleanly to at most 8 decimal places
+     * and strips trailing zeros so long decimals never overflow the LCD screen.
+     * Also switches to scientific notation for extreme magnitudes.
+     * @param {number} num - Raw numeric result
+     * @returns {string} Formatted number string
+     */
+    function formatNumber(num) {
+      if (!Number.isFinite(num)) {
+        return "Overflow error!";
+      }
+
+      // Handle very large or tiny numbers cleanly without overflowing display
+      if (Math.abs(num) >= 1e12 || (Math.abs(num) > 0 && Math.abs(num) < 1e-7)) {
+        return num.toExponential(6).replace(/\.?0+e/, 'e');
+      }
+
+      // Round to 8 decimal places to eliminate IEEE 754 floating-point artifacts (e.g., 0.1 + 0.2)
+      const rounded = Math.round((num + Number.EPSILON) * 1e8) / 1e8;
+      return String(rounded);
+    }
+
+    /**
+     * Returns a random snarky error message for division by zero.
+     * @returns {string}
+     */
+    function getSnarkyZeroMessage() {
+      const idx = Math.floor(Math.random() * SNARKY_ZERO_MESSAGES.length);
+      return SNARKY_ZERO_MESSAGES[idx];
+    }
+
+    /**
+     * Updates the primary LCD display, secondary expression preview,
+     * active operator button highlight, and decimal button disabled state.
+     */
+    function updateDisplay() {
+      // 1. Update Main Display text & dynamic font sizing for longer strings/messages
+      mainDisplayEl.textContent = displayValue;
+
+      if (isErrorState) {
+        mainDisplayEl.className = 'font-mono-calc text-right text-lg sm:text-xl font-semibold text-rose-400 tracking-tight leading-snug mt-2 transition-colors duration-150';
+      } else if (displayValue.length > 12) {
+        mainDisplayEl.className = 'font-mono-calc text-right text-2xl sm:text-3xl font-semibold text-emerald-400 tracking-tight break-all leading-tight mt-2 transition-colors duration-150';
+      } else {
+        mainDisplayEl.className = 'font-mono-calc text-right text-3xl sm:text-4xl font-semibold text-emerald-400 tracking-tight break-all leading-tight mt-2 transition-colors duration-150';
+      }
+
+      // 2. Update Secondary Expression Line
+      if (isErrorState) {
+        expressionDisplayEl.textContent = 'Error • Press any key to reset';
+      } else if (firstOperand !== null && currentOperator !== null) {
+        const symbol = OPERATOR_SYMBOLS[currentOperator] || currentOperator;
+        expressionDisplayEl.textContent = `${firstOperand} ${symbol}`;
+      } else {
+        expressionDisplayEl.textContent = '';
+      }
+
+      // 3. Highlight active operator button when waiting for the second operand
+      operatorButtons.forEach((btn) => {
+        const isActive = waitingForSecondOperand && btn.dataset.operator === currentOperator;
+        btn.classList.toggle('operator-active', isActive);
+      });
+
+      // 4. Disable decimal button if the currently editable number already contains '.'
+      // Note: If waitingForSecondOperand or justEvaluated or isErrorState, pressing '.' starts a new "0." number, so it should be enabled.
+      const startingFreshNumber = waitingForSecondOperand || justEvaluated || isErrorState;
+      const hasDecimalAlready = !startingFreshNumber && displayValue.includes('.');
+      decimalBtnEl.disabled = hasDecimalAlready;
+    }
+
+    /**
+     * =========================================================================
+     * 4. INPUT HANDLERS (Digits, Decimal, Operators, Equals, Backspace, Clear)
+     * =========================================================================
+     */
+
+    /**
+     * Completely resets all state variables and restores display to '0'.
+     */
+    function clearCalculator() {
+      firstOperand = null;
+      currentOperator = null;
+      secondOperand = null;
+      displayValue = '0';
+      waitingForSecondOperand = false;
+      justEvaluated = false;
+      isErrorState = false;
+      updateDisplay();
+    }
+
+    /**
+     * Handles digit button presses ('0' - '9').
+     * - Clears error state or post-equals result to start a fresh number.
+     * - Transitions cleanly into entering the second operand after an operator.
+     * - Prevents leading multiple zeros (e.g., '0005') and caps input length.
+     * @param {string} digit - Single character '0' through '9'
+     */
+    function inputDigit(digit) {
+      if (isErrorState) {
+        clearCalculator();
+      }
+
+      // If a result was just displayed via '=', pressing a digit starts a brand-new calculation
+      if (justEvaluated) {
+        firstOperand = null;
+        currentOperator = null;
+        secondOperand = null;
+        displayValue = digit;
+        justEvaluated = false;
+        updateDisplay();
+        return;
+      }
+
+      // If an operator was just chosen, start typing the second operand
+      if (waitingForSecondOperand) {
+        displayValue = digit;
+        waitingForSecondOperand = false;
+        secondOperand = displayValue;
+        updateDisplay();
+        return;
+      }
+
+      // Limit max digits typed to prevent display overflow
+      const digitCount = displayValue.replace(/[^0-9]/g, '').length;
+      if (digitCount >= 14) {
+        return;
+      }
+
+      // Replace initial '0' unless appending after a decimal point
+      if (displayValue === '0') {
+        displayValue = digit;
+      } else {
+        displayValue += digit;
+      }
+
+      // Keep secondOperand synchronized if an operator is active
+      if (currentOperator !== null) {
+        secondOperand = displayValue;
+      }
+
+      updateDisplay();
+    }
+
+    /**
+     * Handles decimal point ('.') input.
+     * - Starts with '0.' if beginning a new number (after '=', operator, or error).
+     * - Prevents adding a second decimal point in the same number.
+     */
+    function inputDecimal() {
+      if (isErrorState) {
+        clearCalculator();
+      }
+
+      // Starting a new calculation with a decimal
+      if (justEvaluated) {
+        firstOperand = null;
+        currentOperator = null;
+        secondOperand = null;
+        displayValue = '0.';
+        justEvaluated = false;
+        updateDisplay();
+        return;
+      }
+
+      // Starting the second operand with a decimal
+      if (waitingForSecondOperand) {
+        displayValue = '0.';
+        waitingForSecondOperand = false;
+        secondOperand = displayValue;
+        updateDisplay();
+        return;
+      }
+
+      // Guard against multiple decimals in a single number
+      if (displayValue.includes('.')) {
+        return;
+      }
+
+      displayValue += '.';
+
+      if (currentOperator !== null) {
+        secondOperand = displayValue;
+      }
+
+      updateDisplay();
+    }
+
+    /**
+     * Handles operator buttons ('+', '-', '*', '/').
+     * - Consecutive operator presses update `currentOperator` without evaluating.
+     * - Pairwise chained evaluation: if `firstOperand`, `currentOperator`, and
+     *   `secondOperand` are all present, evaluates the pair first and uses the
+     *   result as the new `firstOperand`.
+     * @param {string} nextOperator - One of '+', '-', '*', '/'
+     */
+    function handleOperator(nextOperator) {
+      // Recover gracefully from an error state
+      if (isErrorState) {
+        clearCalculator();
+      }
+
+      // Case 1: Consecutive operator presses (e.g., 2 -> + -> + or 2 -> + -> -)
+      // Do NOT evaluate; simply update to the latest operator pressed.
+      if (currentOperator !== null && waitingForSecondOperand) {
+        currentOperator = nextOperator;
+        updateDisplay();
+        return;
+      }
+
+      // Case 2: First time setting an operator (or chaining right after '=')
+      if (firstOperand === null || justEvaluated) {
+        firstOperand = Number(displayValue);
+        currentOperator = nextOperator;
+        secondOperand = null;
+        waitingForSecondOperand = true;
+        justEvaluated = false;
+        updateDisplay();
+        return;
+      }
+
+      // Case 3: Pairwise Chained Evaluation (e.g., 12 + 7 - ...)
+      // Both firstOperand, currentOperator, and secondOperand are ready
+      if (currentOperator !== null && !waitingForSecondOperand) {
+        secondOperand = Number(displayValue);
+        const result = operate(currentOperator, firstOperand, secondOperand);
+
+        // Handle division by zero during chained operation
+        if (result === null) {
+          triggerDivisionByZeroError();
+          return;
+        }
+
+        const formattedResult = formatNumber(result);
+        displayValue = formattedResult;
+        firstOperand = Number(formattedResult);
+        currentOperator = nextOperator;
+        secondOperand = null;
+        waitingForSecondOperand = true;
+        justEvaluated = false;
+        updateDisplay();
+      }
+    }
+
+    /**
+     * Handles the Equals ('=') button.
+     * - Safely does nothing if either operand or operator is missing, or if an
+     *   operator was just pressed without a second number.
+     * - Evaluates `operate(currentOperator, firstOperand, secondOperand)` and updates display.
+     */
+    function handleEquals() {
+      // Do nothing if in error state or missing required operands/operator
+      if (isErrorState) {
+        return;
+      }
+
+      if (firstOperand === null || currentOperator === null || waitingForSecondOperand) {
+        return;
+      }
+
+      secondOperand = Number(displayValue);
+      const result = operate(currentOperator, firstOperand, secondOperand);
+
+      // Handle division by zero
+      if (result === null) {
+        triggerDivisionByZeroError();
+        return;
+      }
+
+      const formattedResult = formatNumber(result);
+      const symbol = OPERATOR_SYMBOLS[currentOperator] || currentOperator;
+
+      // Show completed equation briefly in secondary expression bar before clearing state
+      const completedExpression = `${firstOperand} ${symbol} ${secondOperand} =`;
+
+      displayValue = formattedResult;
+      firstOperand = Number(formattedResult);
+      currentOperator = null;
+      secondOperand = null;
+      waitingForSecondOperand = false;
+      justEvaluated = true;
+
+      updateDisplay();
+      expressionDisplayEl.textContent = completedExpression;
+    }
+
+    /**
+     * Handles Backspace ('⌫').
+     * - Removes the last character from the active number being edited.
+     * - Reverts to '0' if the last remaining digit (or lone '-') is deleted.
+     * - Safely does nothing when waiting for a second operand or in an error state.
+     */
+    function handleBackspace() {
+      if (isErrorState) {
+        clearCalculator();
+        return;
+      }
+
+      // If an operator was just pressed, there is no active second number being typed yet
+      if (waitingForSecondOperand) {
+        return;
+      }
+
+      // If user backspaces a displayed result, treat it as editing that number fresh
+      if (justEvaluated) {
+        justEvaluated = false;
+        firstOperand = null;
+        currentOperator = null;
+      }
+
+      if (displayValue.length <= 1 || (displayValue.length === 2 && displayValue.startsWith('-'))) {
+        displayValue = '0';
+      } else {
+        displayValue = displayValue.slice(0, -1);
+      }
+
+      if (currentOperator !== null) {
+        secondOperand = displayValue;
+      }
+
+      updateDisplay();
+    }
+
+    /**
+     * Sets calculator into a clean, non-crashing error state with a snarky message.
+     */
+    function triggerDivisionByZeroError() {
+      firstOperand = null;
+      currentOperator = null;
+      secondOperand = null;
+      waitingForSecondOperand = false;
+      justEvaluated = false;
+      isErrorState = true;
+      displayValue = getSnarkyZeroMessage();
+      updateDisplay();
+    }
+
+    /**
+     * =========================================================================
+     * 5. EVENT LISTENERS (Pointer Clicks & Full Keyboard Support)
+     * =========================================================================
+     */
+
+    // Delegate button clicks on the keypad
+    document.querySelectorAll('.calc-btn').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (button.dataset.digit !== undefined) {
+          inputDigit(button.dataset.digit);
+        } else if (button.dataset.operator !== undefined) {
+          handleOperator(button.dataset.operator);
+        } else if (button.dataset.action === 'decimal') {
+          inputDecimal();
+        } else if (button.dataset.action === 'equals') {
+          handleEquals();
+        } else if (button.dataset.action === 'backspace') {
+          handleBackspace();
+        } else if (button.dataset.action === 'clear') {
+          clearCalculator();
+        }
+      });
+    });
+
+    /**
+     * Briefly animates the corresponding on-screen button when a keyboard shortcut is pressed.
+     * @param {string} keySelector - Value matching `data-key` attribute on button
+     */
+    function flashButtonVisual(keySelector) {
+      const btn = document.querySelector(`.calc-btn[data-key="${CSS.escape(keySelector)}"]`);
+      if (!btn || btn.disabled) return;
+
+      btn.classList.add('is-pressed');
+      setTimeout(() => {
+        btn.classList.remove('is-pressed');
+      }, 110);
+    }
+
+    // Global keyboard support
+    window.addEventListener('keydown', (event) => {
+      const { key } = event;
+
+      // Digits 0-9
+      if (/^[0-9]$/.test(key)) {
+        event.preventDefault();
+        flashButtonVisual(key);
+        inputDigit(key);
+        return;
+      }
+
+      // Decimal separator (support '.' and ',' on numpads)
+      if (key === '.' || key === ',') {
+        event.preventDefault();
+        flashButtonVisual('.');
+        inputDecimal();
+        return;
+      }
+
+      // Basic math operators
+      if (key === '+' || key === '-' || key === '*' || key === '/') {
+        event.preventDefault();
+        flashButtonVisual(key);
+        handleOperator(key);
+        return;
+      }
+
+      // Equals / Enter
+      if (key === 'Enter' || key === '=') {
+        event.preventDefault();
+        flashButtonVisual('=');
+        handleEquals();
+        return;
+      }
+
+      // Backspace / Delete
+      if (key === 'Backspace' || key === 'Delete') {
+        event.preventDefault();
+        flashButtonVisual('Backspace');
+        handleBackspace();
+        return;
+      }
+
+      // Clear (Escape or 'c'/'C')
+      if (key === 'Escape' || key.toLowerCase() === 'c') {
+        event.preventDefault();
+        flashButtonVisual('Escape');
+        clearCalculator();
+      }
+    });
+
+    // Initialize display on load
+    updateDisplay();
+  </script>
+</body>
+</html>
